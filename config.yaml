@@ -7,7 +7,7 @@ csv_dec: ','
 csv_quote: '"'
 
 # Encoding padrão (latin-1 funciona para maioria dos arquivos)
-csv_enc: 'latin-1'
+csv_enc: 'utf-8'
 
 # Formato de exportação: 'csv' ou 'parquet'
 export_format: 'parquet'
