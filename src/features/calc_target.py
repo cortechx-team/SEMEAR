@@ -2,7 +2,7 @@ import pandas as pd
 import logging
 from pathlib import Path
 
-# --- CONFIGURAÇÃO DE LOGS E CAMINHOS ---
+# CONFIGURAÇÃO DE LOGS E CAMINHOS
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -11,13 +11,13 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 INPUT_PATH = BASE_DIR / "data" / "silver" / "silver_consolidada_pb.parquet"
 OUTPUT_PATH = BASE_DIR / "data" / "gold" / "lookup_target_idade.parquet"
 
+#ler o arquivo da camada silver 
 def load_data(path: Path) -> pd.DataFrame:
-    """Lê o arquivo da camada Silver."""
     logger.info(f"Lendo: {path.name}")
     return pd.read_parquet(path)
 
+#Transforma os dados brutos em variáveis para o modelo.
 def process_data(df: pd.DataFrame) -> pd.DataFrame:
-    """Transforma os dados brutos em variáveis para o modelo."""
     df = df.copy()
 
     # Converte colunas para formato de data
@@ -46,8 +46,8 @@ def process_data(df: pd.DataFrame) -> pd.DataFrame:
     # Seleciona apenas as colunas solicitadas na issue
     return df_clean[["cnpj_base", "idade_em_dias", "is_active"]]
 
+#Exibe o relatório detalhado.
 def display_report(df: pd.DataFrame):
-    """Exibe o relatório detalhado para a reunião."""
     print("\n" + "="*50)
     print("RELATÓRIO EXECUTIVO - VARIÁVEL TARGET")
     print("="*50)
@@ -69,13 +69,13 @@ def display_report(df: pd.DataFrame):
     print(f"Idade média geral: {df['idade_em_dias'].mean():.0f} dias")
     print("="*50 + "\n")
 
+#Salva o resultado final na camada Gold.
 def save_data(df: pd.DataFrame, path: Path):
-    """Salva o resultado final na camada Gold."""
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path, index=False)
     logger.info(f"Arquivo salvo em: {path}")
 
-# --- EXECUÇÃO DO PIPELINE ---
+# EXECUÇÃO DO PIPELINE
 if __name__ == "__main__":
     try:
         # 1. Carrega os dados
