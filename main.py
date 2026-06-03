@@ -50,11 +50,6 @@ async def health():
     return {"status": "ok"}
 
 
-@app.post("/predict", response_model=PredicaoModelo)
-async def predict(dados: DadosModelo):
-    return chamar_modelo(dados)
-
-
 @app.post("/endpoint", response_model=PredicaoModelo)
 async def endpoint(dados: DadosModelo):
     return chamar_modelo(dados)
