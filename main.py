@@ -4,8 +4,9 @@ import joblib
 import pandas as pd
 from fastapi import FastAPI
 from pydantic import BaseModel
+import uvicorn
 
-MODEL_PATH = Path(__file__).with_name("model_pipeline.pkl")
+MODEL_PATH = Path(__file__).with_name("modelo-1.pkl")
 
 app = FastAPI(title="SEMEAR Model API")
 model = joblib.load(MODEL_PATH)
@@ -16,7 +17,6 @@ FEATURES = list(model.feature_names_in_)
 class DadosModelo(BaseModel):
     robust__capital_social: float
     robust__pib_medio: float
-    robust__idade_em_dias: float
     ordinal__porte_empresa: float
     target_robust__ramo_atividade: float
     target_robust__nome_municipio: float
