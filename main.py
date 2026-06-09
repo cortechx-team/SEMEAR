@@ -1,12 +1,13 @@
 from pathlib import Path
-
 import joblib
 import pandas as pd
 from fastapi import FastAPI
 from pydantic import BaseModel
 import uvicorn
+from huggingface_hub import hf_hub_download
+import os
 
-MODEL_PATH = Path(__file__).with_name("modelo-1.pkl")
+MODEL_PATH = hf_hub_download(repo_id="Cortechx/projeto-semear-pb", repo_type="dataset", filename="models/modelo-1.pkl", token=os.getenv("HF_TOKEN"))
 
 app = FastAPI(title="SEMEAR Model API")
 model = joblib.load(MODEL_PATH)
@@ -50,8 +51,6 @@ async def health():
     return {"status": "ok"}
 
 
-@app.post("/endpoint", response_model=PredicaoModelo)
+@app.post("/predict", response_model=PredicaoModelo)
 async def endpoint(dados: DadosModelo):
     return chamar_modelo(dados)
-
-
