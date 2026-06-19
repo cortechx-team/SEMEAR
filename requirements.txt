@@ -1,0 +1,9 @@
+joblib
+numpy>=2.0
+pandas
+fastapi
+pydantic
+uvicorn
+scikit-learn
+huggingface_hub
+python-dotenv
