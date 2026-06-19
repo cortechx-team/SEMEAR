@@ -1,0 +1,8 @@
+feature,importance_split,importance_gain
+robust__capital_social,8629,5934672.584923267
+robust__idade_em_dias,13408,2341531.966521859
+ordinal__porte_empresa,1373,203080.41147375107
+target_robust__nome_municipio,6015,114047.52097904682
+robust__pib_medio,5059,108963.00796920061
+target_robust__ramo_atividade,3001,38963.322519123554
+rare_target__tipo_logradouro_grouped,3276,26912.101603627205
