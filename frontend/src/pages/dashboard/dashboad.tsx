@@ -13,6 +13,8 @@ import {
   MdNotifications,
   MdBusiness,
   MdMap,
+  MdError,
+  MdHourglassEmpty,
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 
@@ -21,10 +23,17 @@ interface CidadePib {
   pib_medio: number;
 }
 
-/*
-function parseTipoLogadouro()...
-Os dados estão com problema nessa coluna, então não incluí ainda, se houver muitas linhas incluirei essa função, mas irei, primeiramente, tratar essa coluna.
-*/ 
+function parseLogradouroCsv(text: string): string[] {
+  const lines = text.trim().split("\n").slice(1); // skip header
+  return lines
+    .map((line) => {
+      // format: index,index2,tipo_logradouro
+      const parts = line.split(",");
+      if (parts.length < 3) return "";
+      return parts.slice(2).join(",").trim();
+    })
+    .filter((v) => v.length > 0);
+}
 
 function parseCidadePibCsv(text: string): CidadePib[] {
   const lines = text.trim().split("\n").slice(1); // skip header
@@ -60,6 +69,7 @@ export default function Dashboard() {
   // Lookup data
   const [cidades, setCidades] = useState<CidadePib[]>([]);
   const [ramos, setRamos] = useState<string[]>([]);
+  const [logradouros, setLogradouros] = useState<string[]>([]);
 
   // Form fields
   const [ramoAtividade, setRamoAtividade] = useState("");
@@ -70,6 +80,11 @@ export default function Dashboard() {
 
   // Derived
   const [pibMedio, setPibMedio] = useState<number | null>(null);
+
+  // Prediction state
+  const [prediction, setPrediction] = useState<{ prediction: number; confidence: number | null } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Load CSVs on mount
   useEffect(() => {
@@ -82,6 +97,11 @@ export default function Dashboard() {
       .then((r) => r.text())
       .then((text) => setRamos(parseRamoAtividadeCsv(text)))
       .catch((err) => console.error("Erro ao carregar ramo-atividade.csv:", err));
+
+    fetch("/data/logradouro.csv")
+      .then((r) => r.text())
+      .then((text) => setLogradouros(parseLogradouroCsv(text)))
+      .catch((err) => console.error("Erro ao carregar logradouro.csv:", err));
   }, []);
 
   // Derive pib_medio when municipality changes
@@ -97,6 +117,51 @@ export default function Dashboard() {
   function handleLogout() {
     localStorage.removeItem("semearAuthenticatedUser");
     navigate("/login");
+  }
+
+  async function handleSubmit() {
+    setFormError(null);
+    setPrediction(null);
+
+    if (!ramoAtividade || !nomeMunicipio || !capitalSocial || !porteEmpresa || !tipoLogradouro || pibMedio === null) {
+      setFormError("Preencha todos os campos antes de continuar.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+      const res = await fetch(`${API_URL}/predict`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ramo_atividade: ramoAtividade,
+          nome_municipio: nomeMunicipio,
+          capital_social: parseFloat(capitalSocial),
+          porte_empresa: porteEmpresa,
+          tipo_logradouro: tipoLogradouro,
+          pib_medio: pibMedio,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        const detail = err?.detail;
+        if (Array.isArray(detail)) {
+          setFormError(detail.map((e: { message: string }) => e.message).join(" "));
+        } else {
+          setFormError("Erro ao processar a previsão. Tente novamente.");
+        }
+        return;
+      }
+
+      const data = await res.json();
+      setPrediction(data);
+    } catch {
+      setFormError("Não foi possível conectar ao servidor.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -249,9 +314,9 @@ export default function Dashboard() {
                         >
                           <option value="">Selecione...</option>
                           <option value="01">MEI</option>
-                          <option value="02">Micro Empresa</option>
-                          <option value="03">Empresa de Pequeno Porte</option>
-                          <option value="05">Demais</option>
+                          <option value="03">Micro Empresa</option>
+                          <option value="05">Empresa de Pequeno Porte</option>
+                          <option value="">Demais</option>
                         </select>
                       </div>
                     </div>
@@ -264,13 +329,18 @@ export default function Dashboard() {
                     </label>
                     <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
                       <MdMap className="text-xl text-green-700 shrink-0" />
-                      <input
-                        type="text"
+                      <select
                         className="w-full bg-transparent outline-none"
-                        placeholder="Ex: RUA, AVENIDA, TRAVESSA..."
                         value={tipoLogradouro}
                         onChange={(e) => setTipoLogradouro(e.target.value)}
-                      />
+                      >
+                        <option value="">Selecione o tipo de logradouro...</option>
+                        {logradouros.map((tipo) => (
+                          <option key={tipo} value={tipo}>
+                            {tipo}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
@@ -310,6 +380,13 @@ export default function Dashboard() {
                         segmento informado.
                       </p>
                     </div>
+                    <h3 className="mt-6 text-2xl font-black text-slate-700">
+                      Aguardando consulta
+                    </h3>
+                    <p className="mt-2 max-w-md text-slate-500">
+                      Preencha os dados do seu negócio e clique em
+                      &ldquo;Descobrir Probabilidade&rdquo; para ver a análise.
+                    </p>
                   </div>
                 </div>
 
