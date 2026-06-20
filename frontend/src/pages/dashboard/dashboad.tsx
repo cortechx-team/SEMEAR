@@ -344,41 +344,112 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <button className="flex h-12 w-full items-center justify-center gap-3 rounded-2xl bg-green-700 font-bold text-white shadow-lg shadow-green-700/20 hover:bg-green-800">
-                    <MdSearch className="text-xl" />
-                    Descobrir Probabilidade
+                  {formError && (
+                    <div className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      <MdError className="shrink-0 text-lg" />
+                      {formError}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={handleSubmit}
+                    disabled={loading}
+                    className="flex h-12 w-full items-center justify-center gap-3 rounded-2xl bg-green-700 font-bold text-white shadow-lg shadow-green-700/20 hover:bg-green-800 disabled:opacity-60"
+                  >
+                    {loading ? (
+                      <>
+                        <MdHourglassEmpty className="animate-spin text-xl" />
+                        Analisando...
+                      </>
+                    ) : (
+                      <>
+                        <MdSearch className="text-xl" />
+                        Descobrir Probabilidade
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
 
               <div className="space-y-6">
-                <div className="rounded-3xl bg-white p-8 shadow-sm">
-                  <div className="grid gap-6 md:grid-cols-[220px_1fr]">
-                    <div className="flex h-52 w-52 items-center justify-center rounded-full border-[16px] border-green-700 bg-green-50">
-                      <div className="text-center">
-                        <strong className="text-6xl font-black text-green-800">
-                          85%
-                        </strong>
-                        <p className="mt-1 text-sm font-bold text-slate-600">
-                          Excelente
-                        </p>
+                {prediction ? (() => {
+                  const pct = prediction.confidence !== null ? Math.round(prediction.confidence * 100) : null;
+                  const level = pct !== null && pct >= 60 ? "high" : pct !== null && pct >= 40 ? "mid" : "low";
+                  const borderColor = level === "high" ? "border-green-700" : level === "mid" ? "border-amber-500" : "border-red-500";
+                  const textColor = level === "high" ? "text-green-800" : level === "mid" ? "text-amber-700" : "text-red-700";
+                  const bgColor = level === "high" ? "bg-green-50" : level === "mid" ? "bg-amber-50" : "bg-red-50";
+                  const badgeBg = level === "high" ? "bg-green-100 text-green-700" : level === "mid" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700";
+                  const label = pct !== null && pct >= 70 ? "Excelente" : pct !== null && pct >= 60 ? "Bom" : pct !== null && pct >= 40 ? "Moderado" : "Baixo";
+                  const headline = level === "high"
+                    ? "Região com alto potencial comercial"
+                    : level === "mid"
+                    ? "Região com potencial moderado"
+                    : "Região com baixo potencial comercial";
+                  const description = level === "high"
+                    ? "Esta localização apresenta boa demanda e perfil favorável para o segmento informado."
+                    : level === "mid"
+                    ? "Esta localização apresenta potencial moderado. Avalie com cuidado antes de investir."
+                    : "Esta localização pode apresentar desafios para o segmento informado. Considere avaliar outras regiões.";
+
+                  return (
+                    <>
+                      <div className="rounded-3xl bg-white p-8 shadow-sm">
+                        <div className="grid gap-6 md:grid-cols-[220px_1fr]">
+                          <div className={`flex h-52 w-52 items-center justify-center rounded-full border-[16px] ${borderColor} ${bgColor}`}>
+                            <div className="text-center">
+                              <strong className={`text-6xl font-black ${textColor}`}>
+                                {pct !== null ? `${pct}%` : "—"}
+                              </strong>
+                              <p className="mt-1 text-sm font-bold text-slate-600">
+                                {label}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col justify-center">
+                            <span className={`mb-3 w-fit rounded-full px-4 py-2 text-xs font-bold uppercase ${badgeBg}`}>
+                              Probabilidade de sucesso
+                            </span>
+
+                            <h2 className="text-3xl font-black">
+                              {headline}
+                            </h2>
+
+                            <p className="mt-3 text-slate-500">
+                              {description}
+                            </p>
+                          </div>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-col justify-center">
-                      <span className="mb-3 w-fit rounded-full bg-green-100 px-4 py-2 text-xs font-bold uppercase text-green-700">
-                        Probabilidade de sucesso
-                      </span>
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <DataCard
+                          icon={<MdGroups />}
+                          title="Predição"
+                          value={level === "high" ? "Favorável" : level === "mid" ? "Moderado" : "Desfavorável"}
+                          description={level === "high" ? "O modelo indica sucesso" : level === "mid" ? "Resultado incerto" : "O modelo indica risco"}
+                        />
 
-                      <h2 className="text-3xl font-black">
-                        Região com alto potencial comercial
-                      </h2>
+                        <DataCard
+                          icon={<MdTrendingUp />}
+                          title="Confiança"
+                          value={pct !== null ? `${pct}%` : "—"}
+                          description="Probabilidade de sucesso"
+                        />
 
-                      <p className="mt-3 text-slate-500">
-                        Esta localização apresenta boa demanda, baixa
-                        concorrência e perfil de clientes favorável para o
-                        segmento informado.
-                      </p>
+                        <DataCard
+                          icon={<MdAttachMoney />}
+                          title="PIB médio"
+                          value={pibMedio !== null ? `R$ ${Math.round(pibMedio).toLocaleString("pt-BR")}` : "—"}
+                          description="Região selecionada"
+                        />
+                      </div>
+                    </>
+                  );
+                })() : (
+                  <div className="flex flex-col items-center justify-center rounded-3xl bg-white p-12 shadow-sm text-center">
+                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-4xl text-green-700">
+                      <MdSearch />
                     </div>
                     <h3 className="mt-6 text-2xl font-black text-slate-700">
                       Aguardando consulta
@@ -388,30 +459,7 @@ export default function Dashboard() {
                       &ldquo;Descobrir Probabilidade&rdquo; para ver a análise.
                     </p>
                   </div>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-3">
-                  <DataCard
-                    icon={<MdGroups />}
-                    title="Concorrência"
-                    value="Baixo"
-                    description="Poucos negócios similares"
-                  />
-
-                  <DataCard
-                    icon={<MdTrendingUp />}
-                    title="Potencial de clientes"
-                    value="Alto"
-                    description="Boa demanda na região"
-                  />
-
-                  <DataCard
-                    icon={<MdAttachMoney />}
-                    title="Custo médio"
-                    value="R$ 72/m²"
-                    description="Média comercial local"
-                  />
-                </div>
+                )}
               </div>
             </section>
 
@@ -439,25 +487,57 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-green-700 p-6 text-white shadow-sm">
-                <MdCheckCircle className="text-5xl" />
+              {prediction ? (() => {
+                const pct = prediction.confidence !== null ? Math.round(prediction.confidence * 100) : null;
+                const level = pct !== null && pct >= 60 ? "high" : pct !== null && pct >= 40 ? "mid" : "low";
+                const cardBg = level === "high" ? "bg-green-700" : level === "mid" ? "bg-amber-600" : "bg-red-700";
+                return (
+                  <div className={`rounded-3xl p-6 text-white shadow-sm ${cardBg}`}>
+                    {level === "low" ? <MdError className="text-5xl" /> : <MdCheckCircle className="text-5xl" />}
 
-                <h3 className="mt-5 text-2xl font-black">
-                  Recomendação SEMEAR
-                </h3>
+                    <h3 className="mt-5 text-2xl font-black">
+                      Recomendação SEMEAR
+                    </h3>
 
-                <p className="mt-3 text-green-50">
-                  Recomendamos abrir nesta região. O ponto apresenta boas
-                  condições de mercado, demanda alta e baixa concorrência.
-                </p>
+                    <p className="mt-3 text-white/90">
+                      {level === "high"
+                        ? "Recomendamos abrir nesta região. O ponto apresenta boas condições de mercado para o segmento informado."
+                        : level === "mid"
+                        ? "O ponto apresenta potencial moderado. Analise outros fatores antes de tomar sua decisão."
+                        : "Não recomendamos abrir nesta região no momento. Considere avaliar outros locais ou segmentos."}
+                    </p>
 
-                <div className="mt-6 space-y-3 text-sm font-semibold">
-                  <p>✓ Alta demanda</p>
-                  <p>✓ Baixa concorrência</p>
-                  <p>✓ Bom fluxo comercial</p>
-                  <p>✓ Potencial de crescimento</p>
+                    <div className="mt-6 space-y-3 text-sm font-semibold">
+                      {level === "high" ? (
+                        <>
+                          <p>✓ Potencial identificado pelo modelo</p>
+                          <p>✓ Condições favoráveis na região</p>
+                        </>
+                      ) : level === "mid" ? (
+                        <>
+                          <p>⚠ Potencial moderado identificado</p>
+                          <p>⚠ Avalie fatores complementares</p>
+                        </>
+                      ) : (
+                        <>
+                          <p>✗ Condições desfavoráveis identificadas</p>
+                          <p>✗ Considere avaliar outra localização</p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div className="rounded-3xl bg-slate-200 p-6 text-slate-500 shadow-sm">
+                  <MdHourglassEmpty className="text-5xl" />
+                  <h3 className="mt-5 text-2xl font-black text-slate-600">
+                    Recomendação SEMEAR
+                  </h3>
+                  <p className="mt-3">
+                    A recomendação será exibida após a análise.
+                  </p>
                 </div>
-              </div>
+              )}
             </section>
           </div>
         </section>
