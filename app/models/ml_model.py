@@ -12,7 +12,7 @@ load_dotenv()
 MODEL_PATH = hf_hub_download(
     repo_id="Cortechx/projeto-semear-pb",
     repo_type="dataset",
-    filename="models/modelo-1.pkl",
+    filename="models/modelo_lightgbm.pkl",
     token=os.getenv("HF_TOKEN"),
 )
 

@@ -7,3 +7,4 @@ uvicorn
 scikit-learn
 huggingface_hub
 python-dotenv
+lightgbm
