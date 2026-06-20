@@ -17,3 +17,22 @@ class PredictRequest(BaseModel):
 class PredicaoModelo(BaseModel):
     prediction: int
     confidence: float | None = None
+
+
+class FormInput(BaseModel):
+    ramo_atividade: str
+    nome_municipio: str
+    capital_social: float
+    porte_empresa: str
+    tipo_logradouro: str
+    pib_medio: float
+
+
+class ValidationErrorDetail(BaseModel):
+    field: str
+    message: str
+
+
+class ValidationResponse(BaseModel):
+    valid: bool
+    errors: list[ValidationErrorDetail] = []
