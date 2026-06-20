@@ -1,4 +1,5 @@
 
+import { useState, useEffect } from "react";
 import {
   MdLocationOn,
   MdSearch,
@@ -10,11 +11,88 @@ import {
   MdLogout,
   MdBarChart,
   MdNotifications,
+  MdBusiness,
+  MdMap,
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 
+interface CidadePib {
+  nome_municipio: string;
+  pib_medio: number;
+}
+
+/*
+function parseTipoLogadouro()...
+Os dados estão com problema nessa coluna, então não incluí ainda, se houver muitas linhas incluirei essa função, mas irei, primeiramente, tratar essa coluna.
+*/ 
+
+function parseCidadePibCsv(text: string): CidadePib[] {
+  const lines = text.trim().split("\n").slice(1); // skip header
+  return lines
+    .map((line) => {
+      // format: index,nome_municipio,pib_medio
+      const parts = line.split(",");
+      if (parts.length < 3) return null;
+      const nome = parts[1]?.trim();
+      const pib = parseFloat(parts[2]);
+      if (!nome || isNaN(pib)) return null;
+      return { nome_municipio: nome, pib_medio: pib };
+    })
+    .filter((v): v is CidadePib => v !== null);
+}
+
+function parseRamoAtividadeCsv(text: string): string[] {
+  const lines = text.trim().split("\n").slice(1); // skip header
+  return lines
+    .map((line) => {
+      // format: index,index2,"ramo_atividade" (may be quoted)
+      const firstComma = line.indexOf(",");
+      const secondComma = line.indexOf(",", firstComma + 1);
+      if (secondComma === -1) return "";
+      return line.slice(secondComma + 1).replace(/^"|"$/g, "").trim();
+    })
+    .filter((v) => v.length > 0);
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
+
+  // Lookup data
+  const [cidades, setCidades] = useState<CidadePib[]>([]);
+  const [ramos, setRamos] = useState<string[]>([]);
+
+  // Form fields
+  const [ramoAtividade, setRamoAtividade] = useState("");
+  const [nomeMunicipio, setNomeMunicipio] = useState("");
+  const [capitalSocial, setCapitalSocial] = useState("");
+  const [porteEmpresa, setPorteEmpresa] = useState("");
+  const [tipoLogradouro, setTipoLogradouro] = useState("");
+
+  // Derived
+  const [pibMedio, setPibMedio] = useState<number | null>(null);
+
+  // Load CSVs on mount
+  useEffect(() => {
+    fetch("/data/cidade-pib.csv")
+      .then((r) => r.text())
+      .then((text) => setCidades(parseCidadePibCsv(text)))
+      .catch((err) => console.error("Erro ao carregar cidade-pib.csv:", err));
+
+    fetch("/data/ramo-atividade.csv")
+      .then((r) => r.text())
+      .then((text) => setRamos(parseRamoAtividadeCsv(text)))
+      .catch((err) => console.error("Erro ao carregar ramo-atividade.csv:", err));
+  }, []);
+
+  // Derive pib_medio when municipality changes
+  useEffect(() => {
+    if (!nomeMunicipio) {
+      setPibMedio(null);
+      return;
+    }
+    const cidade = cidades.find((c) => c.nome_municipio === nomeMunicipio);
+    setPibMedio(cidade?.pib_medio ?? null);
+  }, [nomeMunicipio, cidades]);
 
   function handleLogout() {
     localStorage.removeItem("semearAuthenticatedUser");
@@ -86,40 +164,117 @@ export default function Dashboard() {
                 </h2>
 
                 <p className="mt-3 text-slate-500">
-                  Informe seu segmento e a localização desejada para descobrir o
-                  potencial da região.
+                  Informe os dados do seu negócio para descobrir o potencial da
+                  região.
                 </p>
 
-                <div className="mt-8 space-y-5">
+                <div className="mt-6 space-y-4">
+                  {/* Ramo de Atividade */}
                   <div>
                     <label className="text-sm font-bold text-slate-600">
-                      Qual o segmento do seu negócio?
+                      Ramo de atividade
                     </label>
-
-                    <div className="mt-2 flex h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
-                      <MdStore className="text-xl text-green-700" />
-                      <input
+                    <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                      <MdStore className="text-xl text-green-700 shrink-0" />
+                      <select
                         className="w-full bg-transparent outline-none"
-                        placeholder="Ex: Farmácia, Pizzaria, Cafeteria..."
+                        value={ramoAtividade}
+                        onChange={(e) => setRamoAtividade(e.target.value)}
+                      >
+                        <option value="">Selecione o ramo de atividade...</option>
+                        {ramos.map((ramo) => (
+                          <option key={ramo} value={ramo}>
+                            {ramo}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Município */}
+                  <div>
+                    <label className="text-sm font-bold text-slate-600">
+                      Município
+                    </label>
+                    <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                      <MdLocationOn className="text-xl text-green-700 shrink-0" />
+                      <select
+                        className="w-full bg-transparent outline-none"
+                        value={nomeMunicipio}
+                        onChange={(e) => setNomeMunicipio(e.target.value)}
+                      >
+                        <option value="">Selecione o município...</option>
+                        {cidades.map((c) => (
+                          <option key={c.nome_municipio} value={c.nome_municipio}>
+                            {c.nome_municipio}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {pibMedio !== null && (
+                      <p className="mt-1 text-xs text-slate-400">
+                        PIB médio: R$ {pibMedio.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Capital Social + Porte — side by side */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-bold text-slate-600">
+                        Capital social (R$)
+                      </label>
+                      <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                        <MdAttachMoney className="text-xl text-green-700 shrink-0" />
+                        <input
+                          type="number"
+                          className="w-full bg-transparent outline-none"
+                          placeholder="Ex: 10000"
+                          value={capitalSocial}
+                          onChange={(e) => setCapitalSocial(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-bold text-slate-600">
+                        Porte da empresa
+                      </label>
+                      <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                        <MdBusiness className="text-xl text-green-700 shrink-0" />
+                        <select
+                          className="w-full bg-transparent outline-none"
+                          value={porteEmpresa}
+                          onChange={(e) => setPorteEmpresa(e.target.value)}
+                        >
+                          <option value="">Selecione...</option>
+                          <option value="01">MEI</option>
+                          <option value="02">Micro Empresa</option>
+                          <option value="03">Empresa de Pequeno Porte</option>
+                          <option value="05">Demais</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tipo de Logradouro */}
+                  <div>
+                    <label className="text-sm font-bold text-slate-600">
+                      Tipo de logradouro
+                    </label>
+                    <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                      <MdMap className="text-xl text-green-700 shrink-0" />
+                      <input
+                        type="text"
+                        className="w-full bg-transparent outline-none"
+                        placeholder="Ex: RUA, AVENIDA, TRAVESSA..."
+                        value={tipoLogradouro}
+                        onChange={(e) => setTipoLogradouro(e.target.value)}
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="text-sm font-bold text-slate-600">
-                      Digite o endereço, bairro ou CEP
-                    </label>
-
-                    <div className="mt-2 flex h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
-                      <MdLocationOn className="text-xl text-green-700" />
-                      <input
-                        className="w-full bg-transparent outline-none"
-                        placeholder="Ex: Av. Paulista, 1000"
-                      />
-                    </div>
-                  </div>
-
-                  <button className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-green-700 font-bold text-white shadow-lg shadow-green-700/20 hover:bg-green-800">
+                  <button className="flex h-12 w-full items-center justify-center gap-3 rounded-2xl bg-green-700 font-bold text-white shadow-lg shadow-green-700/20 hover:bg-green-800">
                     <MdSearch className="text-xl" />
                     Descobrir Probabilidade
                   </button>
