@@ -26,6 +26,7 @@ class FormInput(BaseModel):
     porte_empresa: str
     tipo_logradouro: str
     pib_medio: float
+    bairro: str
 
 
 class ValidationErrorDetail(BaseModel):
