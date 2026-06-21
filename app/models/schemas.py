@@ -17,6 +17,11 @@ class PredictRequest(BaseModel):
 class PredicaoModelo(BaseModel):
     prediction: int
     confidence: float | None = None
+    prediction_probability: float | None = None
+    adjusted_probability: float | None = None
+    historical_sample_count: int = 0
+    historical_success_rate: float | None = None
+    evidence_level: str | None = None
 
 
 class FormInput(BaseModel):

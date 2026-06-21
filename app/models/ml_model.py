@@ -12,6 +12,7 @@ from app.models.rare_category_grouper import RareCategoryGrouper
 sys.modules["__main__"].RareCategoryGrouper = RareCategoryGrouper  # type: ignore[attr-defined]
 
 from app.models.schemas import FormInput, PredicaoModelo  # noqa: E402
+from app.services.evidence import adjust_confidence  # noqa: E402
 
 load_dotenv()
 
@@ -48,6 +49,8 @@ def chamar_modelo(dados: FormInput) -> PredicaoModelo:
         "ramo_atividade": dados.ramo_atividade,
         "nome_municipio": dados.nome_municipio,
         "tipo_logradouro": dados.tipo_logradouro,
+        "bairro": dados.bairro,
+        "ramo_municipio": f"{dados.ramo_atividade}_{dados.nome_municipio}"
     }])
 
     # Transform through the saved preprocessor pipeline
@@ -56,7 +59,8 @@ def chamar_modelo(dados: FormInput) -> PredicaoModelo:
     df_features = pd.DataFrame(transformed, columns=feature_names)
 
     # Select only the features the model was trained on
-    print(df_features)
+    with pd.option_context('display.max_columns', None, 'display.width', None):
+        print(df_features)
     df_model = df_features[MODEL_FEATURES]
 
     prediction = int(model.predict(df_model)[0])
@@ -66,4 +70,19 @@ def chamar_modelo(dados: FormInput) -> PredicaoModelo:
         positive_class_index = list(model.classes_).index(1)
         confidence = float(model.predict_proba(df_model)[0][positive_class_index])
 
-    return PredicaoModelo(prediction=prediction, confidence=confidence)
+    # Post-prediction evidence adjustment (does not modify the model)
+    evidence = adjust_confidence(
+        p_model=confidence if confidence is not None else 0.5,
+        nome_municipio=dados.nome_municipio,
+        ramo_atividade=dados.ramo_atividade,
+    )
+
+    return PredicaoModelo(
+        prediction=prediction,
+        confidence=confidence,
+        prediction_probability=confidence,
+        adjusted_probability=evidence["adjusted_probability"],
+        historical_sample_count=evidence["historical_sample_count"],
+        historical_success_rate=evidence["historical_success_rate"],
+        evidence_level=evidence["evidence_level"],
+    )
