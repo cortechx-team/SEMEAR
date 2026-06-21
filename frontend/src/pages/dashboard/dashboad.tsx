@@ -15,6 +15,9 @@ import {
   MdMap,
   MdError,
   MdHourglassEmpty,
+  MdInfo,
+  MdHistory,
+  MdPlace,
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 
@@ -63,6 +66,25 @@ function parseRamoAtividadeCsv(text: string): string[] {
     .filter((v) => v.length > 0);
 }
 
+function parseCidadeBairrosCsv(text: string): Map<string, string[]> {
+  const lines = text.trim().split("\n").slice(1); // skip header
+  const map = new Map<string, string[]>();
+  for (const line of lines) {
+    const firstComma = line.indexOf(",");
+    if (firstComma === -1) continue;
+    const municipio = line.slice(0, firstComma).trim();
+    const bairro = line.slice(firstComma + 1).trim();
+    if (!municipio || !bairro) continue;
+    const arr = map.get(municipio);
+    if (arr) {
+      arr.push(bairro);
+    } else {
+      map.set(municipio, [bairro]);
+    }
+  }
+  return map;
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
 
@@ -70,19 +92,30 @@ export default function Dashboard() {
   const [cidades, setCidades] = useState<CidadePib[]>([]);
   const [ramos, setRamos] = useState<string[]>([]);
   const [logradouros, setLogradouros] = useState<string[]>([]);
+  const [bairrosLookup, setBairrosLookup] = useState<Map<string, string[]>>(new Map());
 
   // Form fields
   const [ramoAtividade, setRamoAtividade] = useState("");
   const [nomeMunicipio, setNomeMunicipio] = useState("");
   const [capitalSocial, setCapitalSocial] = useState("");
   const [porteEmpresa, setPorteEmpresa] = useState("");
+  const [bairro, setBairro] = useState("");
   const [tipoLogradouro, setTipoLogradouro] = useState("");
 
   // Derived
   const [pibMedio, setPibMedio] = useState<number | null>(null);
+  const [bairrosFiltrados, setBairrosFiltrados] = useState<string[]>([]);
 
   // Prediction state
-  const [prediction, setPrediction] = useState<{ prediction: number; confidence: number | null } | null>(null);
+  const [prediction, setPrediction] = useState<{
+    prediction: number;
+    confidence: number | null;
+    prediction_probability: number | null;
+    adjusted_probability: number | null;
+    historical_sample_count: number;
+    historical_success_rate: number | null;
+    evidence_level: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -95,24 +128,37 @@ export default function Dashboard() {
 
     fetch("/data/ramo-atividade.csv")
       .then((r) => r.text())
-      .then((text) => setRamos(parseRamoAtividadeCsv(text)))
+      .then((text) => {
+        const sorted = parseRamoAtividadeCsv(text).sort((a, b) =>
+          a.localeCompare(b, "pt-BR")
+        );
+        setRamos(sorted);
+      })
       .catch((err) => console.error("Erro ao carregar ramo-atividade.csv:", err));
 
     fetch("/data/logradouro.csv")
       .then((r) => r.text())
       .then((text) => setLogradouros(parseLogradouroCsv(text)))
       .catch((err) => console.error("Erro ao carregar logradouro.csv:", err));
+    fetch("/data/cidade-bairros-revisado.csv")
+      .then((r) => r.text())
+      .then((text) => setBairrosLookup(parseCidadeBairrosCsv(text)))
+      .catch((err) => console.error("Erro ao carregar cidade-bairros-revisado.csv:", err));
   }, []);
 
-  // Derive pib_medio when municipality changes
+  // Derive pib_medio and filtered bairros when municipality changes
   useEffect(() => {
     if (!nomeMunicipio) {
       setPibMedio(null);
+      setBairrosFiltrados([]);
+      setBairro("");
       return;
     }
     const cidade = cidades.find((c) => c.nome_municipio === nomeMunicipio);
     setPibMedio(cidade?.pib_medio ?? null);
-  }, [nomeMunicipio, cidades]);
+    setBairrosFiltrados(bairrosLookup.get(nomeMunicipio) ?? []);
+    setBairro("");
+  }, [nomeMunicipio, cidades, bairrosLookup]);
 
   function handleLogout() {
     localStorage.removeItem("semearAuthenticatedUser");
@@ -123,7 +169,7 @@ export default function Dashboard() {
     setFormError(null);
     setPrediction(null);
 
-    if (!ramoAtividade || !nomeMunicipio || !capitalSocial || !porteEmpresa || !tipoLogradouro || pibMedio === null) {
+    if (!ramoAtividade || !nomeMunicipio || !capitalSocial || !porteEmpresa || !tipoLogradouro || !bairro || pibMedio === null) {
       setFormError("Preencha todos os campos antes de continuar.");
       return;
     }
@@ -141,6 +187,7 @@ export default function Dashboard() {
           porte_empresa: porteEmpresa,
           tipo_logradouro: tipoLogradouro,
           pib_medio: pibMedio,
+          bairro: bairro,
         }),
       });
 
@@ -218,7 +265,7 @@ export default function Dashboard() {
 
         <section className="px-8 py-8">
           <div className="mx-auto max-w-7xl">
-            <section className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
+            <section className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] items-stretch">
               <div className="rounded-3xl bg-white p-8 shadow-sm">
                 <span className="rounded-full bg-green-100 px-4 py-2 text-xs font-bold uppercase text-green-700">
                   Nova consulta
@@ -282,6 +329,31 @@ export default function Dashboard() {
                       </p>
                     )}
                   </div>
+
+                  {/* Bairro */}
+                  {nomeMunicipio && (
+                    <div>
+                      <label className="text-sm font-bold text-slate-600">
+                        Bairro
+                      </label>
+                      <div className="mt-1.5 flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                        <MdPlace className="text-xl text-green-700 shrink-0" />
+                        <select
+                          className="w-full bg-transparent outline-none"
+                          value={bairro}
+                          onChange={(e) => setBairro(e.target.value)}
+                        >
+                          <option value="">Selecione o bairro...</option>
+                          {bairrosFiltrados.map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
+                          <option value="INDEFINIDO">Outros</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Capital Social + Porte — side by side */}
                   <div className="grid grid-cols-2 gap-4">
@@ -371,15 +443,15 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="space-y-6">
+              <div className="flex flex-col space-y-6 h-full">
                 {prediction ? (() => {
-                  const pct = prediction.confidence !== null ? Math.round(prediction.confidence * 100) : null;
-                  const level = pct !== null && pct >= 60 ? "high" : pct !== null && pct >= 40 ? "mid" : "low";
+                  const pct = prediction.adjusted_probability !== null ? Math.round(prediction.adjusted_probability * 100) : null;
+                  const level = pct !== null && pct >= 80 ? "high" : pct !== null && pct >= 60 ? "mid" : "low";
                   const borderColor = level === "high" ? "border-green-700" : level === "mid" ? "border-amber-500" : "border-red-500";
                   const textColor = level === "high" ? "text-green-800" : level === "mid" ? "text-amber-700" : "text-red-700";
                   const bgColor = level === "high" ? "bg-green-50" : level === "mid" ? "bg-amber-50" : "bg-red-50";
                   const badgeBg = level === "high" ? "bg-green-100 text-green-700" : level === "mid" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700";
-                  const label = pct !== null && pct >= 70 ? "Excelente" : pct !== null && pct >= 60 ? "Bom" : pct !== null && pct >= 40 ? "Moderado" : "Baixo";
+                  const label = pct !== null && pct >= 80 ? "Excelente" : pct !== null && pct >= 70 ? "Bom" : pct !== null && pct >= 60 ? "Moderado" : "Baixo";
                   const headline = level === "high"
                     ? "Região com alto potencial comercial"
                     : level === "mid"
@@ -394,8 +466,8 @@ export default function Dashboard() {
                   return (
                     <>
                       <div className="rounded-3xl bg-white p-8 shadow-sm">
-                        <div className="grid gap-6 md:grid-cols-[220px_1fr]">
-                          <div className={`flex h-52 w-52 items-center justify-center rounded-full border-[16px] ${borderColor} ${bgColor}`}>
+                        <div className="grid gap-6 md:grid-cols-[220px_1fr] items-center text-center md:text-left">
+                          <div className={`flex h-52 w-52 items-center justify-center rounded-full border-[16px] ${borderColor} ${bgColor} mx-auto md:mx-0`}>
                             <div className="text-center">
                               <strong className={`text-6xl font-black ${textColor}`}>
                                 {pct !== null ? `${pct}%` : "—"}
@@ -407,7 +479,7 @@ export default function Dashboard() {
                           </div>
 
                           <div className="flex flex-col justify-center">
-                            <span className={`mb-3 w-fit rounded-full px-4 py-2 text-xs font-bold uppercase ${badgeBg}`}>
+                            <span className={`mb-3 w-fit rounded-full px-4 py-2 text-xs font-bold uppercase ${badgeBg} mx-auto md:mx-0`}>
                               Probabilidade de sucesso
                             </span>
 
@@ -422,7 +494,7 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      <div className="grid gap-4 md:grid-cols-3">
+                      <div className="grid gap-4 md:grid-cols-2">
                         <DataCard
                           icon={<MdGroups />}
                           title="Predição"
@@ -432,9 +504,25 @@ export default function Dashboard() {
 
                         <DataCard
                           icon={<MdTrendingUp />}
-                          title="Confiança"
+                          title="Probabilidade"
                           value={pct !== null ? `${pct}%` : "—"}
-                          description="Probabilidade de sucesso"
+                          description="Probabilidade ajustada de sucesso"
+                        />
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <DataCard
+                          icon={<MdHistory />}
+                          title="Amostra Histórica"
+                          value={String(prediction.historical_sample_count)}
+                          description="Empresas no histórico"
+                        />
+
+                        <DataCard
+                          icon={<MdBarChart />}
+                          title="Nível de Evidência"
+                          value={prediction.evidence_level ? prediction.evidence_level.charAt(0).toUpperCase() + prediction.evidence_level.slice(1) : "—"}
+                          description="Confiabilidade dos dados"
                         />
 
                         <DataCard
@@ -444,10 +532,17 @@ export default function Dashboard() {
                           description="Região selecionada"
                         />
                       </div>
+
+                      {prediction.historical_sample_count === 0 && (
+                        <div className="flex items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-800">
+                          <MdInfo className="shrink-0 text-xl" />
+                          Nenhum registro histórico encontrado para esta combinação de município/ramo de atividade. A probabilidade ajustada reflete a falta de evidência histórica.
+                        </div>
+                      )}
                     </>
                   );
                 })() : (
-                  <div className="flex flex-col items-center justify-center rounded-3xl bg-white p-12 shadow-sm text-center">
+                  <div className="flex flex-col items-center justify-center rounded-3xl bg-white p-12 shadow-sm text-center flex-1 min-h-[550px]">
                     <div className="flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-4xl text-green-700">
                       <MdSearch />
                     </div>
@@ -463,7 +558,7 @@ export default function Dashboard() {
               </div>
             </section>
 
-            <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.8fr]">
+            <section className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr] items-stretch">
               <div className="overflow-hidden rounded-3xl bg-white shadow-sm">
                 <div className="p-6">
                   <h3 className="text-xl font-black">Mapa da região</h3>
@@ -488,11 +583,11 @@ export default function Dashboard() {
               </div>
 
               {prediction ? (() => {
-                const pct = prediction.confidence !== null ? Math.round(prediction.confidence * 100) : null;
-                const level = pct !== null && pct >= 60 ? "high" : pct !== null && pct >= 40 ? "mid" : "low";
+                const pct = prediction.adjusted_probability !== null ? Math.round(prediction.adjusted_probability * 100) : null;
+                const level = pct !== null && pct >= 80 ? "high" : pct !== null && pct >= 60 ? "mid" : "low";
                 const cardBg = level === "high" ? "bg-green-700" : level === "mid" ? "bg-amber-600" : "bg-red-700";
                 return (
-                  <div className={`rounded-3xl p-6 text-white shadow-sm ${cardBg}`}>
+                  <div className={`rounded-3xl p-8 text-white shadow-sm ${cardBg} flex flex-col justify-between h-full`}>
                     {level === "low" ? <MdError className="text-5xl" /> : <MdCheckCircle className="text-5xl" />}
 
                     <h3 className="mt-5 text-2xl font-black">
@@ -528,12 +623,12 @@ export default function Dashboard() {
                   </div>
                 );
               })() : (
-                <div className="rounded-3xl bg-slate-200 p-6 text-slate-500 shadow-sm">
+                <div className="rounded-3xl bg-slate-200 p-8 text-slate-500 shadow-sm flex flex-col justify-center items-center text-center h-full min-h-[300px]">
                   <MdHourglassEmpty className="text-5xl" />
                   <h3 className="mt-5 text-2xl font-black text-slate-600">
                     Recomendação SEMEAR
                   </h3>
-                  <p className="mt-3">
+                  <p className="mt-3 max-w-sm">
                     A recomendação será exibida após a análise.
                   </p>
                 </div>
