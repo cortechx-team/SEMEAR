@@ -17,6 +17,11 @@ class PredictRequest(BaseModel):
 class PredicaoModelo(BaseModel):
     prediction: int
     confidence: float | None = None
+    prediction_probability: float | None = None
+    adjusted_probability: float | None = None
+    historical_sample_count: int = 0
+    historical_success_rate: float | None = None
+    evidence_level: str | None = None
 
 
 class FormInput(BaseModel):
@@ -26,6 +31,7 @@ class FormInput(BaseModel):
     porte_empresa: str
     tipo_logradouro: str
     pib_medio: float
+    bairro: str
 
 
 class ValidationErrorDetail(BaseModel):
