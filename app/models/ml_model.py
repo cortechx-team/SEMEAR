@@ -59,8 +59,6 @@ def chamar_modelo(dados: FormInput) -> PredicaoModelo:
     df_features = pd.DataFrame(transformed, columns=feature_names)
 
     # Select only the features the model was trained on
-    with pd.option_context('display.max_columns', None, 'display.width', None):
-        print(df_features)
     df_model = df_features[MODEL_FEATURES]
 
     prediction = int(model.predict(df_model)[0])

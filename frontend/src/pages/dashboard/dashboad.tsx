@@ -385,10 +385,9 @@ export default function Dashboard() {
                           onChange={(e) => setPorteEmpresa(e.target.value)}
                         >
                           <option value="">Selecione...</option>
-                          <option value="01">MEI</option>
-                          <option value="03">Micro Empresa</option>
-                          <option value="05">Empresa de Pequeno Porte</option>
-                          <option value="">Demais</option>
+                          <option value="01">Micro empresa</option>
+                          <option value="03">Empresa de pequeno porte</option>
+                          <option value="05">Outro</option>
                         </select>
                       </div>
                     </div>
